@@ -169,7 +169,7 @@ def train_model(model, dataloader, criterion_kl, device, is_teacher=True, reg_la
     for epoch in range(args.epochs):
         epoch_loss = 0.0
         for batch in dataloader:
-            inputs, labels, true_dist = [b.to(device, non_blocking=True) for b in batch]
+            inputs, labels = [b.to(device, non_blocking=True) for b in batch]
             if inputs.size(0) <= 1:
                 continue
             optimizer.zero_grad(set_to_none=True)
@@ -177,13 +177,13 @@ def train_model(model, dataloader, criterion_kl, device, is_teacher=True, reg_la
                 outputs = model(inputs)
                 log_pred_dist = torch.log_softmax(outputs, dim=1)
                 if is_teacher:
-                    kl_loss = criterion_kl(log_pred_dist, true_dist)
-                    dpa_loss_value = dpa_loss(outputs, true_dist)
+                    kl_loss = criterion_kl(log_pred_dist, labels)
+                    dpa_loss_value = dpa_loss(outputs, labels)
                     pred_dist = torch.softmax(outputs, dim=1)
-                    var_loss = torch.mean(torch.abs(torch.var(true_dist, dim=1) - torch.var(pred_dist, dim=1)))
+                    var_loss = torch.mean(torch.abs(torch.var(labels, dim=1) - torch.var(pred_dist, dim=1)))
                     loss = kl_loss + args.alpha * dpa_loss_value + args.kd_lambda * var_loss
                 else:
-                    kl_loss = criterion_kl(log_pred_dist, true_dist)
+                    kl_loss = criterion_kl(log_pred_dist, labels)
                     reg_loss = 0.0
                     for param in model.parameters():
                         reg_loss += torch.norm(param, p=2) ** 2
@@ -319,7 +319,6 @@ def main():
             clean_data, clean_labels = train_data[clean_indices], confidence[:, clean_indices].T
             noisy_mask = ~np.isin(np.arange(len(train_data)), clean_indices)
             noisy_data, noisy_partial = train_data[noisy_mask], train_partial[:, noisy_mask]
-            noisy_true_dist = confidence[:, noisy_mask].T
 
             if len(clean_data) == 0 or len(noisy_data) == 0:
                 print(f"  Fold {fold + 1}: No clean or noisy data available. Skipping.")
@@ -328,8 +327,7 @@ def main():
             teacher_model = DataParallel(MultiLabelModel(X_std.shape[1], partial_labels.shape[0], args.layer_sizes)).to(device)
             teacher_model.apply(init_weights)
             train_loader = DataLoader(
-                TensorDataset(torch.FloatTensor(clean_data), torch.FloatTensor(clean_labels),
-                              torch.FloatTensor(clean_labels)),
+                TensorDataset(torch.FloatTensor(clean_data), torch.FloatTensor(clean_labels)),
                 batch_size=args.batch_size, shuffle=True, num_workers=4, pin_memory=True, drop_last=False
             )
             teacher_model = train_model(teacher_model, train_loader, nn.KLDivLoss(reduction='batchmean'), device, True)
@@ -339,10 +337,8 @@ def main():
             student_model.apply(init_weights)
             all_data = np.vstack((clean_data, noisy_data))
             all_labels = np.vstack((clean_labels, soft_labels))
-            all_true_dist = np.vstack((clean_labels, noisy_true_dist))
             train_loader = DataLoader(
-                TensorDataset(torch.FloatTensor(all_data), torch.FloatTensor(all_labels),
-                              torch.FloatTensor(all_true_dist)),
+                TensorDataset(torch.FloatTensor(all_data), torch.FloatTensor(all_labels)),
                 batch_size=args.batch_size, shuffle=True, num_workers=4, pin_memory=True, drop_last=False
             )
             student_model = train_model(student_model, train_loader, nn.KLDivLoss(reduction='batchmean'), device, False, args.reg_lambda)

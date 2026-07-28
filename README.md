@@ -8,7 +8,7 @@ In partial multi-label learning (PML), each training instance is associated with
 
 1. **EM-based Sample Selection**: An iterative EM algorithm utilizing AA-KNN (Adaptive Aggregation K-Nearest Neighbors) estimates label confidence for each sample. Samples are then split into clean and noisy subsets based on normalized Shannon entropy of confidence distributions.
 
-2. **Teacher Model Training**: A multi-label neural network is trained on the clean subset using a composite loss function consisting of KL divergence, a Discriminative Partial Alignment (DPA) loss, and a variance distance regularizer.
+2. **Teacher Model Training**: A multi-label neural network is trained on the clean subset using a composite loss function consisting of KL divergence, a Confidence-Rank Alignment (CRA) loss, and a variance distance regularizer.
 
 3. **Soft Label Generation**: The trained teacher model generates temperature-scaled soft labels for the noisy subset, which are masked by candidate label sets and re-normalized.
 
